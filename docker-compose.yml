@@ -1,0 +1,8 @@
+services:                 # every container you want to run goes under here
+  backend:                # the service's name — you choose it; it's also its hostname on the network
+    build: .              # build the image from the Dockerfile in this folder (replaces `docker build`)
+    ports:
+      - "8000:8000"       # host:container — same as `-p 8000:8000`
+    volumes:
+      - .:/app            # bind mount: your repo folder → /app in the container, so edits show up live
+    command: ["uvicorn", "app.main:app", "--host", "0.0.0.0", "--port", "8000", "--reload", "--reload-dir", "app"]
