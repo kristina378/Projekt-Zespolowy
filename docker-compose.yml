@@ -16,3 +16,8 @@ services:                 # every container you want to run goes under here
       POSTGRES_DB: ${POSTGRES_DB:-app_data}
       POSTGRES_USER: ${POSTGRES_USER:-app}
       POSTGRES_PASSWORD: ${POSTGRES_PASSWORD:-app_password}
+    volumes:
+      - db-data:/var/lib/postgresql
+    
+volumes:
+  db-data:
