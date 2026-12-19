@@ -10,6 +10,8 @@ services:                 # every container you want to run goes under here
     depends_on:
       db:
         condition: service_healthy
+    environment:
+      DATABASE_URL: postgresql+psycopg://${POSTGRES_USER:-app}:${POSTGRES_PASSWORD:-app_password}@db:5432/${POSTGRES_DB:-app_data}
   
   db:
     build: ./docker/db
