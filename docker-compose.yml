@@ -7,6 +7,9 @@ services:                 # every container you want to run goes under here
     volumes:
       - .:/app            # bind mount: your repo folder → /app in the container, so edits show up live
     command: ["uvicorn", "app.main:app", "--host", "0.0.0.0", "--port", "8000", "--reload", "--reload-dir", "app"]
+    depends_on:
+      db:
+        condition: service_healthy
   
   db:
     build: ./docker/db
@@ -18,6 +21,11 @@ services:                 # every container you want to run goes under here
       POSTGRES_PASSWORD: ${POSTGRES_PASSWORD:-app_password}
     volumes:
       - db-data:/var/lib/postgresql
+    healthcheck:
+      test: ["CMD-SHELL", "pg_isready -U $${POSTGRES_USER} -d $${POSTGRES_DB}"]
+      interval: 5s
+      timeout: 5s
+      retries: 3
     
 volumes:
   db-data:
