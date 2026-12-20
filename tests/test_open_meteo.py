@@ -2,8 +2,14 @@ import json
 from pathlib import Path
 
 import httpx
+import pytest
 
-from app.running.open_meteo import FORECAST_URL, get_forecast, parse_forecast
+from app.running.open_meteo import (
+    FORECAST_URL,
+    OpenMeteoAPIError,
+    get_forecast,
+    parse_forecast,
+)
 
 FIXTURE = Path(__file__).parent / "fixtures" / "open_meteo_forecast.json"
 
@@ -46,3 +52,44 @@ def test_get_forecast_sends_correct_request():
     assert sent["params"]["forecast_hours"] == "12"
     assert "temperature_2m" in sent["params"]["hourly"]
     assert len(hours) == 12
+
+
+def test_get_forecast_http_error():
+    def fake_api(request: httpx.Request) -> httpx.Response:
+        return httpx.Response(500)
+
+    client = httpx.Client(transport=httpx.MockTransport(fake_api))
+    with pytest.raises(OpenMeteoAPIError):
+        get_forecast(53.01, 18.6, client=client)
+
+
+def test_get_forecast_time_out():
+    def fake_api(request: httpx.Request) -> httpx.Response:
+        raise httpx.ConnectTimeout("timeout", request=request)
+
+    client = httpx.Client(transport=httpx.MockTransport(fake_api))
+    with pytest.raises(OpenMeteoAPIError):
+        get_forecast(53.01, 18.6, client=client)
+
+
+def test_get_forecast_request_error():
+    def fake_api(request: httpx.Request) -> httpx.Response:
+        raise httpx.ConnectError("connection failed", request=request)
+
+    client = httpx.Client(transport=httpx.MockTransport(fake_api))
+    with pytest.raises(OpenMeteoAPIError):
+        get_forecast(53.01, 18.6, client=client)
+
+
+def test_get_forecast_value_error():
+    def fake_api(request: httpx.Request) -> httpx.Response:
+        return httpx.Response(200, text="not json")
+
+    client = httpx.Client(transport=httpx.MockTransport(fake_api))
+    with pytest.raises(OpenMeteoAPIError):
+        get_forecast(53.01, 18.6, client=client)
+
+
+def test_parse_forecast_unexpected_structure():
+    with pytest.raises(OpenMeteoAPIError):
+        parse_forecast({})
