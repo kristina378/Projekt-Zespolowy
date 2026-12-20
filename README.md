@@ -12,6 +12,7 @@ _TODO: one or two sentences on what the project does and who it is for._
 - Uvicorn (ASGI server)
 - PostgreSQL 18 + PostGIS
 - Docker (the latest version for your OS)
+- pytest
  
 ## Project structure
  
@@ -64,6 +65,23 @@ pip install -r requirements.txt
 ```
  
 *Hint: on Windows, activate the venv with: `.venv\Scripts\activate`*
+
+## Testing
+To run tests:
+1) Run container:
+`docker compose up -d --build` 
+
+`--build` you do every time you do `git pull` or update **requirements.txt**
+
+2) Run all tests:
+`docker compose exec backend pytest -v`
+a. To run a certain test:
+`docker compose exec backend pytest tests/<file_name>.py -v`
+3) To stop container:
+`docker compose down`
+*Optionally add `-v` to erase previous data from database*
+
+***Make sure all tests pass before opening a pull request.***
  
 ## Working with DB
  
@@ -110,8 +128,4 @@ pip install -r requirements.txt
 - Push it
 - Open a pull request
 - After adding a dependency, run `pip freeze > requirements.txt` and commit it. Teammates then run `docker compose up --build` to get it in their container.
- 
-## Team
- 
-_TODO: names and roles._
  
