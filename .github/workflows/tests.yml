@@ -1,0 +1,23 @@
+name: Tests
+
+on:
+  pull_request:
+    branches: [main]
+  push:
+    branches: [main]
+
+jobs:
+  tests:
+    runs-on: ubuntu-latest
+    steps:
+      - uses: actions/checkout@v6
+
+      - name: Start containers
+        run: docker compose up -d --build
+
+      - name: Run tests
+        run: docker compose exec -T backend pytest -v
+
+      - name: Stop containers
+        if: always()
+        run: docker compose down -v
