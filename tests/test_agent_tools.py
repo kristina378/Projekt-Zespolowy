@@ -73,3 +73,16 @@ def test_wywolaj_narzedzie_po_nazwie():
 def test_wywolaj_nieznane_narzedzie():
     with pytest.raises(ValueError):
         wywolaj_narzedzie("zamow_pizze", {})
+
+
+def test_liczby_podane_jako_tekst():
+    # Tak parametry przekazała Llama 3.2 przy porównaniu modeli
+    argumenty = {"lat": "53.01", "lon": "18.60", "godziny": "3", "alergie": []}
+    wynik = wywolaj_narzedzie("ocen_warunki_biegu", argumenty)
+
+    assert len(wynik["oceny"]) == 3
+
+
+def test_parametr_ktory_nie_jest_liczba():
+    with pytest.raises(ValueError):
+        wywolaj_narzedzie("ocen_warunki_biegu", {"lat": "Toruń", "lon": "18.60"})
