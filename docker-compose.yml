@@ -12,6 +12,11 @@ services:                 # every container you want to run goes under here
         condition: service_healthy
     environment:
       DATABASE_URL: postgresql+psycopg://${POSTGRES_USER:-app}:${POSTGRES_PASSWORD:-app_password}@db:5432/${POSTGRES_DB:-app_data}
+      CHAT_USE_AGENT: ${CHAT_USE_AGENT:-false}            # true = /chat asks the model, false = fixed example
+      AGENT_MODEL: ${AGENT_MODEL:-}                       # empty = default model from app/agent/agent.py
+      OLLAMA_HOST: http://host.docker.internal:11434      # Ollama runs on your computer, not in a container
+    extra_hosts:
+      - "host.docker.internal:host-gateway"               # needed on Linux, Docker Desktop has it built in
   
   db:
     build: ./docker/db

@@ -49,6 +49,32 @@ python -m app.agent.agent
 The model can be changed with the `AGENT_MODEL` environment variable, e.g. `llama3.2:3b`.
 Tests use a fake model, so they don't need Ollama.
 
+## POST /chat
+
+Request:
+
+```json
+{"message": "Znajdź lasy i parki w okolicy Torunia"}
+```
+
+Response fields:
+
+| Field | Type | Description |
+|---|---|---|
+| `answer` | string | answer text for the user |
+| `steps` | list | tools run by the agent: `tool`, `arguments`, `error` (`null` if it worked) |
+| `geojson` | object or `null` | FeatureCollection with objects for the map |
+
+A full example is in `app/api/chat_example.json`. By default the endpoint always returns this example, so the frontend can be built without the model.
+
+To get real answers:
+
+1. Install Ollama and the model (see above) and keep Ollama running.
+2. Add `CHAT_USE_AGENT=true` to the `.env` file.
+3. Run `docker compose up -d --build`.
+
+An answer can take about a minute without a GPU. If Ollama is not available, the endpoint returns status 503 with a message in `detail`.
+
 ## Model comparison
 
 `app/agent/porownanie_modeli.py` sends the same 10 commands with the tool list to each model

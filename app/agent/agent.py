@@ -23,7 +23,7 @@ from app.agent.tools import (
 from app.agent.wywolania import odczytaj_wywolanie
 
 # Model można zmienić bez ruszania kodu, ustawiając zmienną AGENT_MODEL
-MODEL = os.getenv("AGENT_MODEL", "SpeakLeash/bielik-minitron-7B-v3.0-instruct:Q4_K_M")
+MODEL = os.getenv("AGENT_MODEL") or "SpeakLeash/bielik-minitron-7B-v3.0-instruct:Q4_K_M"
 
 # Każdy krok to jedno zapytanie do modelu, czyli kilkanaście sekund na laptopie.
 # Limit chroni też przed sytuacją, w której model w kółko wywołuje narzędzia.

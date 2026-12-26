@@ -1,0 +1,100 @@
+{
+  "answer": "W okolicy Torunia, w promieniu 5 km, znajdują się następujące lasy i parki: Lasy: Uroczysko Barbarka, Las Bielański. Parki: Park Miejski na Bydgoskim Przedmieściu, Park Glazja, Park Tysiąclecia.",
+  "steps": [
+    {
+      "tool": "geokoduj",
+      "arguments": {
+        "nazwa_miejsca": "Toruń"
+      },
+      "error": null
+    },
+    {
+      "tool": "wyszukaj_obiekty",
+      "arguments": {
+        "promien_km": 5,
+        "warstwy": [
+          "lasy",
+          "parki"
+        ],
+        "lat": 53.0138,
+        "lon": 18.5984
+      },
+      "error": null
+    }
+  ],
+  "geojson": {
+    "type": "FeatureCollection",
+    "features": [
+      {
+        "type": "Feature",
+        "geometry": {
+          "type": "Point",
+          "coordinates": [
+            18.545,
+            53.048
+          ]
+        },
+        "properties": {
+          "nazwa": "Uroczysko Barbarka",
+          "warstwa": "lasy"
+        }
+      },
+      {
+        "type": "Feature",
+        "geometry": {
+          "type": "Point",
+          "coordinates": [
+            18.562,
+            53.027
+          ]
+        },
+        "properties": {
+          "nazwa": "Las Bielański",
+          "warstwa": "lasy"
+        }
+      },
+      {
+        "type": "Feature",
+        "geometry": {
+          "type": "Point",
+          "coordinates": [
+            18.583,
+            53.018
+          ]
+        },
+        "properties": {
+          "nazwa": "Park Miejski na Bydgoskim Przedmieściu",
+          "warstwa": "parki"
+        }
+      },
+      {
+        "type": "Feature",
+        "geometry": {
+          "type": "Point",
+          "coordinates": [
+            18.612,
+            53.013
+          ]
+        },
+        "properties": {
+          "nazwa": "Park Glazja",
+          "warstwa": "parki"
+        }
+      },
+      {
+        "type": "Feature",
+        "geometry": {
+          "type": "Point",
+          "coordinates": [
+            18.628,
+            53.02
+          ]
+        },
+        "properties": {
+          "nazwa": "Park Tysiąclecia",
+          "warstwa": "parki"
+        }
+      }
+    ]
+  }
+}
