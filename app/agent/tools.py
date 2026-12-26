@@ -4,7 +4,12 @@ Na razie wszystkie funkcje zwracają dane wpisane na sztywno (dla Torunia),
 żeby można było pracować nad agentem, zanim powstaną prawdziwe moduły.
 Później ich środek zostanie podmieniony na wywołania silnika GIS
 i modułu „Czy dziś biegać?”, ale nazwy i parametry mają zostać takie same.
+
+Model często podaje liczby jako tekst, np. "5" zamiast 5. Dekorator validate_call
+z Pydantica zamienia je na właściwy typ, a gdy się nie da, zgłasza czytelny błąd.
 """
+
+from pydantic import validate_call
 
 # Współrzędne kilku miast do testów. Prawdziwe geokodowanie dojdzie w silniku GIS.
 MIASTA = {
@@ -32,6 +37,7 @@ OBIEKTY = {
 }
 
 
+@validate_call
 def geokoduj(nazwa_miejsca: str) -> dict:
     """Zamienia nazwę miejsca na współrzędne."""
     # Model może podać nazwę z dużej litery albo ze spacją na końcu
@@ -44,6 +50,7 @@ def geokoduj(nazwa_miejsca: str) -> dict:
     return {"nazwa": nazwa_miejsca.strip(), "lat": lat, "lon": lon}
 
 
+@validate_call
 def wyszukaj_obiekty(warstwa: str, lat: float, lon: float, promien_km: float) -> dict:
     """Zwraca obiekty z wybranej warstwy w zadanym promieniu.
 
@@ -67,6 +74,7 @@ def wyszukaj_obiekty(warstwa: str, lat: float, lon: float, promien_km: float) ->
     return {"type": "FeatureCollection", "features": obiekty}
 
 
+@validate_call
 def ocen_warunki_biegu(lat: float, lon: float, godziny: int = 12, alergie: list[str] | None = None) -> dict:
     """Ocenia warunki do biegania w skali 0–100 na najbliższe godziny.
 
