@@ -6,7 +6,7 @@ The agent reads a user's command, picks one of the backend tools and runs it.
 The language model runs locally through [Ollama](https://ollama.com).
 
 - Module: `app/agent/`
-- Tools (currently returning fixed test data): `app/agent/tools.py`
+- Tools: `app/agent/tools.py`
 - Reading tool calls from model answers: `app/agent/wywolania.py`
 - Model: `SpeakLeash/bielik-minitron-7B-v3.0-instruct:Q4_K_M` (Polish model with tool calling support)
 
@@ -48,6 +48,16 @@ python -m app.agent.agent
 
 The model can be changed with the `AGENT_MODEL` environment variable, e.g. `llama3.2:3b`.
 Tests use a fake model, so they don't need Ollama.
+
+## Tools
+
+| Tool | Data |
+|---|---|
+| `ocen_warunki_biegu` | real: Open-Meteo forecast and air quality, scored by `app/running/scoring.py` |
+| `geokoduj` | test data: Toruń, Bydgoszcz, Warszawa |
+| `wyszukaj_obiekty` | test data: a few places near Toruń |
+
+Scores are cached for 30 minutes. Pollen is not part of the score yet, so for users with allergies the tool returns a note about it.
 
 ## POST /chat
 

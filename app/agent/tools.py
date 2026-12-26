@@ -1,15 +1,25 @@
 """Narzędzia, z których korzysta agent.
 
-Na razie wszystkie funkcje zwracają dane wpisane na sztywno (dla Torunia),
-żeby można było pracować nad agentem, zanim powstaną prawdziwe moduły.
-Później ich środek zostanie podmieniony na wywołania silnika GIS
-i modułu „Czy dziś biegać?”, ale nazwy i parametry mają zostać takie same.
+Ocena warunków do biegania korzysta już z prawdziwej prognozy (moduł app/running).
+Geokodowanie i wyszukiwanie obiektów zwracają na razie dane wpisane na sztywno,
+później ich środek zostanie podmieniony na wywołania silnika GIS.
 
 Model często podaje liczby jako tekst, np. "5" zamiast 5. Dekorator validate_call
 z Pydantica zamienia je na właściwy typ, a gdy się nie da, zgłasza czytelny błąd.
 """
 
+from itertools import groupby
+
 from pydantic import validate_call
+
+from app.running.cache import TTLCache, location_key
+from app.running.conditions import merge_hourly
+from app.running.open_meteo import OpenMeteoAPIError, get_air_quality, get_forecast
+from app.running.scoring import score_hour
+
+# Prognoza zmienia się mniej więcej co godzinę, więc przez pół godziny
+# korzystamy z zapisanego wyniku zamiast pytać Open-Meteo od nowa
+OCENY_CACHE = TTLCache(ttl_seconds=30 * 60)
 
 # Współrzędne kilku miast do testów. Prawdziwe geokodowanie dojdzie w silniku GIS.
 MIASTA = {
@@ -83,24 +93,70 @@ def wyszukaj_obiekty(warstwy: list[str] | str, lat: float, lon: float, promien_k
 def ocen_warunki_biegu(lat: float, lon: float, godziny: int = 12, alergie: list[str] | None = None) -> dict:
     """Ocenia warunki do biegania w skali 0–100 na najbliższe godziny.
 
-    Docelowo ocenę liczy algorytm z modułu biegowego.
-    Tu oceny są stałe, a parametry służą tylko do sprawdzenia, czy model je przekazuje.
+    Ocenę liczy algorytm z modułu biegowego na podstawie prognozy z Open-Meteo.
     """
-    oceny = [
-        ("12:00", 64), ("13:00", 70), ("14:00", 77), ("15:00", 81),
-        ("16:00", 78), ("17:00", 72), ("18:00", 65), ("19:00", 58),
-        ("20:00", 52), ("21:00", 47), ("22:00", 43), ("23:00", 40),
-    ]
-    oceny = oceny[:godziny]
+    # Model potrafi podać 0 albo 48 godzin, więc pilnujemy rozsądnego zakresu
+    godziny = min(max(godziny, 1), 24)
+    przedzialy = _polacz_godziny(_ocen_godziny(lat, lon, godziny))
+    najlepsza_ocena = max(p["ocena"] for p in przedzialy)
 
-    najlepsza_godzina, najlepsza_ocena = max(oceny, key=lambda para: para[1])
-
-    return {
-        "oceny": [{"godzina": g, "ocena": o} for g, o in oceny],
-        "najlepsza_godzina": najlepsza_godzina,
+    wynik = {
+        "najlepsze_godziny": [p["godziny"] for p in przedzialy if p["ocena"] == najlepsza_ocena],
         "najlepsza_ocena": najlepsza_ocena,
-        "uwzglednione_alergie": alergie or [],
+        "prognoza": przedzialy,
     }
+    if alergie:
+        # Algorytm nie zna jeszcze profilu biegacza. Bez tej uwagi model mógłby
+        # napisać alergikowi, że wszystko jest w porządku.
+        wynik["uwaga"] = f"Ocena NIE uwzględnia pyłków ({', '.join(alergie)}). Powiedz o tym użytkownikowi."
+    return wynik
+
+
+def _ocen_godziny(lat: float, lon: float, godziny: int) -> list[dict]:
+    klucz = (location_key(lat, lon), godziny)
+    zapisane = OCENY_CACHE.get(klucz)
+    if zapisane is not None:
+        return zapisane
+
+    try:
+        prognoza = get_forecast(lat, lon, godziny)
+        powietrze = get_air_quality(lat, lon, godziny)
+    except OpenMeteoAPIError as blad:
+        # Bez danych o powietrzu ocena wyszłaby zawyżona, więc wolimy nie dawać żadnej
+        raise ValueError("Nie udało się pobrać prognozy z Open-Meteo") from blad
+
+    ocenione = [score_hour(godzina) for godzina in merge_hourly(prognoza, powietrze)]
+    if not ocenione:
+        raise ValueError("Open-Meteo nie zwróciło żadnych godzin prognozy")
+
+    OCENY_CACHE.put(klucz, ocenione)
+    return ocenione
+
+
+def _polacz_godziny(ocenione: list[dict]) -> list[dict]:
+    """Łączy kolejne godziny z tą samą oceną i tymi samymi powodami w przedziały.
+
+    Model dostaje krótszy tekst i widzi powody przy każdym przedziale. Gdy znał je
+    tylko dla najlepszych godzin, spadek oceny wieczorem błędnie tłumaczył zimnem.
+    """
+    pierwszy_czas = ocenione[0]["time"]
+    przedzialy = []
+
+    for (ocena, powody), grupa in groupby(ocenione, key=lambda g: (g["score"], g["reasons"])):
+        nazwy = [_nazwa_godziny(g["time"], pierwszy_czas) for g in grupa]
+        przedzialy.append({
+            "godziny": nazwy[0] if len(nazwy) == 1 else f"od {nazwy[0]} do {nazwy[-1]}",
+            "ocena": ocena,
+            "co_obniza_ocene": powody,
+        })
+    return przedzialy
+
+
+def _nazwa_godziny(czas: str, pierwszy_czas: str) -> str:
+    # Czas z Open-Meteo wygląda tak: 2026-12-26T15:00. Wieczorem prognoza zahacza
+    # o następny dzień i sama godzina wprowadzałaby w błąd.
+    dzien, godzina = czas.split("T")
+    return godzina if dzien == pierwszy_czas.split("T")[0] else f"jutro {godzina}"
 
 
 # Opisy narzędzi w formacie, który przyjmuje Ollama.
@@ -149,12 +205,12 @@ OPISY_NARZEDZI = [
         "type": "function",
         "function": {
             "name": "ocen_warunki_biegu",
-            "description": "Ocenia w skali 0-100, czy w najbliższych godzinach warto biegać w danym miejscu, i wskazuje najlepszą godzinę.",
+            "description": "Ocenia w skali 0-100, czy w najbliższych godzinach warto biegać w danym miejscu, i wskazuje najlepsze godziny.",
             "parameters": {
                 "type": "object",
                 "properties": {
                     "miejsce": {"type": "string", "description": "Nazwa miejscowości w mianowniku, np. Toruń"},
-                    "godziny": {"type": "integer", "description": "Na ile najbliższych godzin zrobić ocenę (1-12)"},
+                    "godziny": {"type": "integer", "description": "Na ile najbliższych godzin zrobić ocenę (1-24), domyślnie 12"},
                     "alergie": {
                         "type": "array",
                         "items": {"type": "string"},

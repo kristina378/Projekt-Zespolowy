@@ -1,5 +1,6 @@
 import pytest
 
+from app.agent import tools
 from app.agent.tools import (
     NARZEDZIA,
     OPISY_NARZEDZI,
@@ -8,6 +9,7 @@ from app.agent.tools import (
     wyszukaj_obiekty,
     wywolaj_narzedzie,
 )
+from app.running.open_meteo import OpenMeteoAPIError
 
 
 def test_geokoduj_zwraca_wspolrzedne_torunia():
@@ -51,19 +53,60 @@ def test_wyszukaj_obiekty_nieznana_warstwa():
         wyszukaj_obiekty("baseny", 53.01, 18.60, 5)
 
 
-def test_ocen_warunki_biegu_wybiera_najlepsza_godzine():
+def test_ocen_warunki_biegu_wybiera_najlepsza_godzine(prognoza):
     wynik = ocen_warunki_biegu(53.01, 18.60)
 
-    najwyzsza = max(o["ocena"] for o in wynik["oceny"])
-    assert wynik["najlepsza_ocena"] == najwyzsza
-    assert all(0 <= o["ocena"] <= 100 for o in wynik["oceny"])
+    assert wynik["najlepsze_godziny"] == ["15:00"]
+    assert wynik["najlepsza_ocena"] == 100
 
 
-def test_ocen_warunki_biegu_liczba_godzin_i_alergie():
-    wynik = ocen_warunki_biegu(53.01, 18.60, godziny=3, alergie=["brzoza"])
+def test_godziny_z_ta_sama_ocena_sa_polaczone(prognoza):
+    wynik = ocen_warunki_biegu(53.01, 18.60)
 
-    assert len(wynik["oceny"]) == 3
-    assert wynik["uwzglednione_alergie"] == ["brzoza"]
+    assert wynik["prognoza"] == [
+        {"godziny": "od 12:00 do 14:00", "ocena": 90, "co_obniza_ocene": ["możliwe opady"]},
+        {"godziny": "15:00", "ocena": 100, "co_obniza_ocene": []},
+        {"godziny": "od 16:00 do 23:00", "ocena": 90, "co_obniza_ocene": ["możliwe opady"]},
+    ]
+
+
+def test_smog_obniza_ocene(prognoza):
+    _, powietrze = prognoza
+    for godzina in powietrze:
+        godzina["european_aqi"] = 100
+
+    assert ocen_warunki_biegu(53.01, 18.60)["najlepsza_ocena"] == 30
+
+
+def test_ocena_ostrzega_ze_nie_uwzglednia_alergii(prognoza):
+    assert "brzoza" in ocen_warunki_biegu(53.01, 18.60, alergie=["brzoza"])["uwaga"]
+    assert "uwaga" not in ocen_warunki_biegu(53.01, 18.60)
+
+
+def test_godziny_po_polnocy_sa_oznaczone_jako_jutro(prognoza):
+    pogoda, _ = prognoza
+    pogoda[:] = [{"time": "2026-12-26T23:00"}, {"time": "2026-12-27T00:00"}]
+
+    assert ocen_warunki_biegu(53.01, 18.60)["najlepsze_godziny"] == ["od 23:00 do jutro 00:00"]
+
+
+def test_druga_ocena_nie_pyta_open_meteo(prognoza, monkeypatch):
+    pierwsza = ocen_warunki_biegu(53.01, 18.60)
+
+    def blad(*args):
+        raise AssertionError("dane powinny pochodzić z pamięci podręcznej")
+
+    monkeypatch.setattr(tools, "get_forecast", blad)
+    assert ocen_warunki_biegu(53.01, 18.60) == pierwsza
+
+
+def test_open_meteo_nie_odpowiada(prognoza, monkeypatch):
+    def blad(*args):
+        raise OpenMeteoAPIError("timeout")
+
+    monkeypatch.setattr(tools, "get_air_quality", blad)
+    with pytest.raises(ValueError, match="Open-Meteo"):
+        ocen_warunki_biegu(53.01, 18.60)
 
 
 def test_kazdy_opis_ma_swoja_funkcje():
@@ -82,12 +125,13 @@ def test_wywolaj_nieznane_narzedzie():
         wywolaj_narzedzie("zamow_pizze", {})
 
 
-def test_liczby_podane_jako_tekst():
+def test_liczby_podane_jako_tekst(prognoza):
     # Tak parametry przekazała Llama 3.2 przy porównaniu modeli
     argumenty = {"lat": "53.01", "lon": "18.60", "godziny": "3", "alergie": []}
     wynik = wywolaj_narzedzie("ocen_warunki_biegu", argumenty)
 
-    assert len(wynik["oceny"]) == 3
+    # Trzy godziny od 12:00, wszystkie z tą samą oceną
+    assert wynik["najlepsze_godziny"] == ["od 12:00 do 14:00"]
 
 
 def test_parametr_ktory_nie_jest_liczba():

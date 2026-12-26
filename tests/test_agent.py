@@ -1,7 +1,12 @@
 import json
 from types import SimpleNamespace
 
+import pytest
+
 from app.agent.agent import MAKS_KROKOW, odpowiedz_na_pytanie
+
+# Agent wywołuje ocenę biegania, a testy nie mogą zależeć od internetu
+pytestmark = pytest.mark.usefixtures("prognoza")
 
 
 def wywolanie(nazwa, **argumenty):
@@ -15,9 +20,11 @@ class UdawanyModel:
     def __init__(self, *odpowiedzi):
         self.odpowiedzi = list(odpowiedzi)
         self.zapytania = []
+        self.wymuszone = []
 
-    def __call__(self, wiadomosci, z_narzedziami):
+    def __call__(self, wiadomosci, z_narzedziami, wymus_wywolanie=False):
         self.zapytania.append((list(wiadomosci), z_narzedziami))
+        self.wymuszone.append(wymus_wywolanie)
         return SimpleNamespace(content=self.odpowiedzi.pop(0), tool_calls=None)
 
 
@@ -28,17 +35,17 @@ def nazwy_krokow(wynik):
 def test_czy_dzis_biegac_w_toruniu():
     model = UdawanyModel(
         wywolanie("ocen_warunki_biegu", miejsce="Toruń"),
-        "Najlepiej o 15:00, ocena 81/100.",
+        "Najlepiej o 15:00, ocena 100/100.",
     )
     wynik = odpowiedz_na_pytanie("Czy dziś biegać w Toruniu?", model=model)
 
-    assert wynik["odpowiedz"] == "Najlepiej o 15:00, ocena 81/100."
+    assert wynik["odpowiedz"] == "Najlepiej o 15:00, ocena 100/100."
     assert nazwy_krokow(wynik) == ["geokoduj", "ocen_warunki_biegu"]
     assert wynik["geojson"] is None
 
     # Przy drugim zapytaniu model musi już znać wynik oceny
     wiadomosci, _ = model.zapytania[1]
-    assert "81" in wiadomosci[-1]["content"]
+    assert '"najlepsze_godziny": ["15:00"]' in wiadomosci[-1]["content"]
 
 
 def test_wspolrzedne_pochodza_z_geokodowania():
@@ -89,16 +96,38 @@ def test_nieznane_miejsce_wraca_do_modelu_jako_blad():
     assert "Nie znam miejsca" in model.zapytania[1][0][-1]["content"]
 
 
-def test_model_opisuje_narzedzie_zamiast_je_wywolac():
+def test_model_opisuje_plan_zamiast_dzialac():
+    # Tak Bielik odpowiedział na pytanie, dlaczego wieczorem jest gorzej
     model = UdawanyModel(
-        "Aby to sprawdzić, należy użyć funkcji geokoduj.",
-        wywolanie("geokoduj", nazwa_miejsca="Bydgoszcz"),
-        "Bydgoszcz leży na 53,12 N i 18,01 E.",
+        "Aby odpowiedzieć na pytanie, muszę wykonać kilka kroków.",
+        wywolanie("ocen_warunki_biegu", miejsce="Toruń"),
+        "Najlepiej o 15:00.",
     )
-    wynik = odpowiedz_na_pytanie("Gdzie leży Bydgoszcz?", model=model)
+    wynik = odpowiedz_na_pytanie("O której dziś biegać w Toruniu?", model=model)
 
-    assert nazwy_krokow(wynik) == ["geokoduj"]
-    assert wynik["odpowiedz"].startswith("Bydgoszcz leży")
+    assert model.wymuszone == [False, True, False]
+    assert nazwy_krokow(wynik) == ["geokoduj", "ocen_warunki_biegu"]
+    assert wynik["odpowiedz"] == "Najlepiej o 15:00."
+
+
+def test_pytanie_bez_potrzeby_narzedzi():
+    model = UdawanyModel("Cześć! W czym mogę pomóc?", wywolanie("brak"))
+    wynik = odpowiedz_na_pytanie("Cześć", model=model)
+
+    assert wynik["odpowiedz"] == "Cześć! W czym mogę pomóc?"
+    assert wynik["kroki"] == []
+
+
+def test_brak_miejsca_podpowiada_wymagane_parametry():
+    model = UdawanyModel(
+        wywolanie("ocen_warunki_biegu"),
+        wywolanie("ocen_warunki_biegu", miejsce="Toruń"),
+        "Najlepiej o 15:00.",
+    )
+    wynik = odpowiedz_na_pytanie("Czy biegać w Toruniu?", model=model)
+
+    assert "Wymagane: miejsce." in model.zapytania[1][0][-1]["content"]
+    assert wynik["odpowiedz"] == "Najlepiej o 15:00."
 
 
 def test_powtorzone_wywolanie_konczy_petle():

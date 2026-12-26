@@ -1,7 +1,7 @@
 """Pierwsza wersja agenta: pytanie -> funkcja -> odpowiedź.
 
 Model tylko wybiera narzędzie i opisuje wynik słowami. Same obliczenia
-wykonują funkcje z tools.py, które na razie zwracają dane testowe.
+wykonują funkcje z tools.py.
 
 Uruchomienie (z głównego folderu repo, przy działającej Ollamie):
     python -m app.agent.agent
@@ -32,17 +32,35 @@ MAKS_KROKOW = 4
 INSTRUKCJA = (
     "Jesteś asystentem do analiz danych przestrzennych i planowania biegania. "
     "Dane zdobywaj narzędziami, nie odpowiadaj z pamięci. "
+    "Nie opisuj, co zamierzasz zrobić, tylko od razu wywołaj narzędzie. "
     "Gdy masz już wyniki, odpowiedz po polsku w 2-3 zdaniach, "
     "tylko na ich podstawie. Jeśli narzędzie zwróciło błąd, napisz o tym."
 )
 
 
-def zapytaj_model(wiadomosci: list[dict], z_narzedziami: bool):
+# Format, który wymusza na modelu wywołanie narzędzia zamiast zwykłego tekstu.
+# „brak” zostawia mu wyjście, gdy pytanie nie wymaga żadnych danych, np. „Cześć”.
+FORMAT_WYWOLANIA = {
+    "type": "object",
+    "properties": {
+        "name": {"type": "string", "enum": [*NARZEDZIA, "brak"]},
+        "arguments": {"type": "object"},
+    },
+    "required": ["name", "arguments"],
+}
+
+WYMAGANE_PARAMETRY = {
+    opis["function"]["name"]: opis["function"]["parameters"]["required"] for opis in OPISY_NARZEDZI
+}
+
+
+def zapytaj_model(wiadomosci: list[dict], z_narzedziami: bool, wymus_wywolanie: bool = False):
     """Wysyła rozmowę do Ollamy i zwraca wiadomość od modelu."""
     odpowiedz = ollama.chat(
         model=MODEL,
         messages=wiadomosci,
         tools=OPISY_NARZEDZI if z_narzedziami else None,
+        format=FORMAT_WYWOLANIA if wymus_wywolanie else None,
         options={"temperature": 0},
     )
     return odpowiedz.message
@@ -61,20 +79,34 @@ def odpowiedz_na_pytanie(pytanie: str, model=zapytaj_model) -> dict:
     kroki = []
     obiekty = []
     poprzednie = []
+    tekst = ""
+    wymus = False
 
     for _ in range(MAKS_KROKOW - 1):
-        wiadomosc = model(wiadomosci, z_narzedziami=True)
+        wiadomosc = model(wiadomosci, z_narzedziami=True, wymus_wywolanie=wymus)
         wywolanie = odczytaj_wywolanie(wiadomosc)
+
+        if wymus and (wywolanie is None or wywolanie[0] == "brak"):
+            # Pytanie nie wymaga danych, więc wystarczy poprzednia odpowiedź
+            return _wynik(tekst, kroki, obiekty)
 
         if wywolanie is None:
             tekst = (wiadomosc.content or "").strip()
-            if tekst and not _tylko_opisuje_narzedzie(tekst, kroki):
-                return _wynik(tekst, kroki, obiekty)
+            if kroki:
+                break
 
-            # Bielik czasem pisze, którego narzędzia należy użyć, zamiast go wywołać
+            # Bielik czasem tylko opisuje, co zamierza zrobić, i na tym kończy.
+            # Pytamy jeszcze raz, tym razem wymuszając wywołanie narzędzia.
+            wymus = True
             wiadomosci.append({"role": "assistant", "content": tekst})
-            wiadomosci.append({"role": "user", "content": "Nie opisuj narzędzia, tylko je wywołaj."})
+            wiadomosci.append({
+                "role": "user",
+                "content": "Wywołaj teraz narzędzie. Jeśli żadne nie jest potrzebne, podaj nazwę brak.",
+            })
             continue
+
+        wymus = False
+        tekst = ""
 
         # To samo wywołanie drugi raz nic nie wniesie, więc przechodzimy do odpowiedzi
         if wywolanie in poprzednie:
@@ -97,11 +129,14 @@ def odpowiedz_na_pytanie(pytanie: str, model=zapytaj_model) -> dict:
             "content": f"Wynik narzędzia {nazwa}: {_skrot_dla_modelu(wynik)}",
         })
 
+    if tekst:
+        return _wynik(tekst, kroki, obiekty)
+
     # Ostatnie zapytanie jest bez narzędzi, żeby model musiał już odpowiedzieć tekstem
     wiadomosci.append({"role": "user", "content": f"Odpowiedz teraz krótko na pytanie: {pytanie}"})
     wiadomosc = model(wiadomosci, z_narzedziami=False)
     tekst = (wiadomosc.content or "").strip()
-    return _wynik(tekst or "Nie udało się przygotować odpowiedzi.", kroki, obiekty)
+    return _wynik(tekst, kroki, obiekty)
 
 
 def _wykonaj(nazwa: str, argumenty: dict, kroki: list[dict]) -> dict:
@@ -122,7 +157,11 @@ def _wykonaj(nazwa: str, argumenty: dict, kroki: list[dict]) -> dict:
         # Pełny komunikat Pydantica jest długi i po angielsku, modelowi wystarczą nazwy
         parametry = ", ".join(str(b["loc"][0]) for b in wyjatek.errors())
         blad = f"niepoprawne parametry: {parametry}"
-        wynik = {"blad": blad, "co_zrobic": "Popraw parametry i wywołaj narzędzie jeszcze raz."}
+        wymagane = ", ".join(WYMAGANE_PARAMETRY[nazwa])
+        wynik = {
+            "blad": blad,
+            "co_zrobic": f"Popraw parametry i wywołaj narzędzie jeszcze raz. Wymagane: {wymagane}.",
+        }
     except ValueError as wyjatek:
         # Np. nieznane miejsce. Model powinien wyjaśnić to użytkownikowi.
         blad = str(wyjatek)
@@ -130,10 +169,6 @@ def _wykonaj(nazwa: str, argumenty: dict, kroki: list[dict]) -> dict:
 
     kroki.append({"narzedzie": nazwa, "argumenty": argumenty, "blad": blad})
     return wynik
-
-
-def _tylko_opisuje_narzedzie(tekst: str, kroki: list[dict]) -> bool:
-    return not kroki and any(nazwa in tekst for nazwa in NARZEDZIA)
 
 
 def _skrot_dla_modelu(wynik: dict) -> str:
@@ -150,7 +185,11 @@ def _skrot_dla_modelu(wynik: dict) -> str:
 
 def _wynik(tekst: str, kroki: list[dict], obiekty: list[dict]) -> dict:
     geojson = {"type": "FeatureCollection", "features": obiekty} if obiekty else None
-    return {"odpowiedz": tekst, "kroki": kroki, "geojson": geojson}
+    return {
+        "odpowiedz": tekst or "Nie udało się przygotować odpowiedzi.",
+        "kroki": kroki,
+        "geojson": geojson,
+    }
 
 
 def main():
