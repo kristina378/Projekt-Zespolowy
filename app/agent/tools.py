@@ -51,25 +51,30 @@ def geokoduj(nazwa_miejsca: str) -> dict:
 
 
 @validate_call
-def wyszukaj_obiekty(warstwa: str, lat: float, lon: float, promien_km: float) -> dict:
-    """Zwraca obiekty z wybranej warstwy w zadanym promieniu.
+def wyszukaj_obiekty(warstwy: list[str] | str, lat: float, lon: float, promien_km: float = 5) -> dict:
+    """Zwraca obiekty z wybranych warstw w zadanym promieniu.
 
-    W opisie projektu obszar jest jednym parametrem, ale małemu modelowi
-    łatwiej podać osobno współrzędne i promień, więc tak to rozbiłem.
+    Przyjmuje kilka warstw naraz. Gdy trzeba było wywołać funkcję osobno dla lasów
+    i parków, Bielik kończył po pierwszej warstwie i zapominał o drugiej.
     Wersja testowa ignoruje położenie i zawsze zwraca obiekty z Torunia.
     """
-    if warstwa not in OBIEKTY:
-        raise ValueError(f"Nieznana warstwa: {warstwa}")
+    # Przy jednej warstwie model może podać sam tekst zamiast listy
+    if isinstance(warstwy, str):
+        warstwy = [warstwy]
 
     # Wynik w formacie GeoJSON, bo w takim formacie mapa na frontendzie wyświetla warstwy.
     # Uwaga: GeoJSON zapisuje współrzędne w kolejności [długość, szerokość].
     obiekty = []
-    for nazwa, obj_lat, obj_lon in OBIEKTY[warstwa]:
-        obiekty.append({
-            "type": "Feature",
-            "geometry": {"type": "Point", "coordinates": [obj_lon, obj_lat]},
-            "properties": {"nazwa": nazwa, "warstwa": warstwa},
-        })
+    for warstwa in warstwy:
+        if warstwa not in OBIEKTY:
+            raise ValueError(f"Nieznana warstwa: {warstwa}")
+
+        for nazwa, obj_lat, obj_lon in OBIEKTY[warstwa]:
+            obiekty.append({
+                "type": "Feature",
+                "geometry": {"type": "Point", "coordinates": [obj_lon, obj_lat]},
+                "properties": {"nazwa": nazwa, "warstwa": warstwa},
+            })
 
     return {"type": "FeatureCollection", "features": obiekty}
 
@@ -101,6 +106,10 @@ def ocen_warunki_biegu(lat: float, lon: float, godziny: int = 12, alergie: list[
 # Opisy narzędzi w formacie, który przyjmuje Ollama.
 # Model na ich podstawie decyduje, którą funkcję wywołać i z jakimi parametrami,
 # dlatego opisy muszą być jasne i konkretne.
+#
+# Zamiast lat i lon model podaje nazwę miejsca. Przy porównaniu modeli okazało się,
+# że zdarza im się wymyślić współrzędne, więc na liczby zamienia ją dopiero nasz kod
+# (zamien_miejsce_na_wspolrzedne).
 OPISY_NARZEDZI = [
     {
         "type": "function",
@@ -110,7 +119,7 @@ OPISY_NARZEDZI = [
             "parameters": {
                 "type": "object",
                 "properties": {
-                    "nazwa_miejsca": {"type": "string", "description": "Nazwa miejscowości, np. Toruń"},
+                    "nazwa_miejsca": {"type": "string", "description": "Nazwa miejscowości w mianowniku, np. Toruń"},
                 },
                 "required": ["nazwa_miejsca"],
             },
@@ -120,16 +129,19 @@ OPISY_NARZEDZI = [
         "type": "function",
         "function": {
             "name": "wyszukaj_obiekty",
-            "description": "Wyszukuje lasy, parki albo rezerwaty przyrody w promieniu od podanego punktu.",
+            "description": "Wyszukuje lasy, parki i rezerwaty przyrody w okolicy podanej miejscowości.",
             "parameters": {
                 "type": "object",
                 "properties": {
-                    "warstwa": {"type": "string", "enum": ["lasy", "parki", "rezerwaty"]},
-                    "lat": {"type": "number", "description": "Szerokość geograficzna środka obszaru"},
-                    "lon": {"type": "number", "description": "Długość geograficzna środka obszaru"},
-                    "promien_km": {"type": "number", "description": "Promień wyszukiwania w kilometrach"},
+                    "warstwy": {
+                        "type": "array",
+                        "items": {"type": "string", "enum": ["lasy", "parki", "rezerwaty"]},
+                        "description": "Wszystkie rodzaje obiektów, o które pyta użytkownik, np. [\"lasy\", \"parki\"]",
+                    },
+                    "miejsce": {"type": "string", "description": "Nazwa miejscowości w mianowniku, np. Toruń"},
+                    "promien_km": {"type": "number", "description": "Promień wyszukiwania w kilometrach, domyślnie 5"},
                 },
-                "required": ["warstwa", "lat", "lon", "promien_km"],
+                "required": ["warstwy", "miejsce"],
             },
         },
     },
@@ -141,8 +153,7 @@ OPISY_NARZEDZI = [
             "parameters": {
                 "type": "object",
                 "properties": {
-                    "lat": {"type": "number", "description": "Szerokość geograficzna"},
-                    "lon": {"type": "number", "description": "Długość geograficzna"},
+                    "miejsce": {"type": "string", "description": "Nazwa miejscowości w mianowniku, np. Toruń"},
                     "godziny": {"type": "integer", "description": "Na ile najbliższych godzin zrobić ocenę (1-12)"},
                     "alergie": {
                         "type": "array",
@@ -150,7 +161,7 @@ OPISY_NARZEDZI = [
                         "description": "Pyłki, na które użytkownik ma alergię, np. brzoza",
                     },
                 },
-                "required": ["lat", "lon"],
+                "required": ["miejsce"],
             },
         },
     },
@@ -162,6 +173,15 @@ NARZEDZIA = {
     "wyszukaj_obiekty": wyszukaj_obiekty,
     "ocen_warunki_biegu": ocen_warunki_biegu,
 }
+
+
+def zamien_miejsce_na_wspolrzedne(argumenty: dict) -> dict:
+    """Zamienia parametr `miejsce` od modelu na lat i lon, których potrzebują funkcje."""
+    argumenty = dict(argumenty)
+    punkt = geokoduj(argumenty.pop("miejsce"))
+    argumenty["lat"] = punkt["lat"]
+    argumenty["lon"] = punkt["lon"]
+    return argumenty
 
 
 def wywolaj_narzedzie(nazwa: str, argumenty: dict) -> dict:

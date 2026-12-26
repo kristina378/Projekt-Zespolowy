@@ -29,6 +29,26 @@ The language model runs locally through [Ollama](https://ollama.com).
 
 The model needs about 5 GB of RAM. Without a dedicated GPU it runs on the CPU, so answers can take from several seconds to over a minute.
 
+## How it works
+
+`app/agent/agent.py` runs a short loop:
+
+1. The user's question and the tool descriptions go to the model.
+2. The model picks a tool. It gives a place name, and the code turns it into coordinates, so the model never makes them up.
+3. The tool result goes back to the model, which picks another tool or answers.
+4. After at most 4 model calls the agent has to answer.
+
+`odpowiedz_na_pytanie()` returns the answer text, the list of executed steps and the found objects as GeoJSON for the map.
+
+To talk to the agent, run from the repo root:
+
+```bash
+python -m app.agent.agent
+```
+
+The model can be changed with the `AGENT_MODEL` environment variable, e.g. `llama3.2:3b`.
+Tests use a fake model, so they don't need Ollama.
+
 ## Model comparison
 
 `app/agent/porownanie_modeli.py` sends the same 10 commands with the tool list to each model
@@ -39,7 +59,8 @@ ollama pull llama3.2:3b
 python -m app.agent.porownanie_modeli
 ```
 
-Results from 22.12.2026 (laptop with Intel i3-1215U, 16 GB RAM, no GPU):
+Results from 22.12.2026 (laptop with Intel i3-1215U, 16 GB RAM, no GPU).
+The tools took coordinates instead of place names then, so a new run can give different numbers:
 
 | Model | Right tool | Right tool and valid arguments | Median time |
 |---|---|---|---|

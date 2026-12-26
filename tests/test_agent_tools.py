@@ -39,6 +39,13 @@ def test_wyszukaj_obiekty_zwraca_geojson():
         assert lon < lat
 
 
+def test_wyszukaj_obiekty_kilka_warstw():
+    wynik = wyszukaj_obiekty(["lasy", "parki"], 53.01, 18.60, 5)
+
+    warstwy = [obiekt["properties"]["warstwa"] for obiekt in wynik["features"]]
+    assert warstwy == ["lasy", "lasy", "parki", "parki", "parki"]
+
+
 def test_wyszukaj_obiekty_nieznana_warstwa():
     with pytest.raises(ValueError):
         wyszukaj_obiekty("baseny", 53.01, 18.60, 5)

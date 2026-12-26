@@ -2,6 +2,9 @@
 
 import json
 
+# Bielik potrafi napisać promień_km zamiast promien_km, bo poprawia nazwy na polskie
+BEZ_POLSKICH_ZNAKOW = str.maketrans("ąćęłńóśźż", "acelnoszz")
+
 
 def odczytaj_wywolanie(wiadomosc) -> tuple[str, dict] | None:
     """Zwraca nazwę narzędzia i argumenty albo None, gdy model odpowiedział tekstem.
@@ -10,7 +13,7 @@ def odczytaj_wywolanie(wiadomosc) -> tuple[str, dict] | None:
     """
     if wiadomosc.tool_calls:
         funkcja = wiadomosc.tool_calls[0].function
-        return funkcja.name, dict(funkcja.arguments)
+        return funkcja.name, _popraw_nazwy(funkcja.arguments)
 
     # Bielik zwykle zwraca poprawny JSON z wywołaniem, ale bez znaczników <tool_call>.
     # Ollama traktuje go wtedy jak zwykły tekst, więc musimy odczytać go sami.
@@ -33,4 +36,9 @@ def _odczytaj_z_tekstu(tekst: str) -> tuple[str, dict] | None:
     if not isinstance(nazwa, str) or not isinstance(argumenty, dict):
         return None
 
-    return nazwa, argumenty
+    return nazwa, _popraw_nazwy(argumenty)
+
+
+def _popraw_nazwy(argumenty: dict) -> dict:
+    # Zmieniamy tylko nazwy parametrów, wartości (np. "Toruń") zostają bez zmian
+    return {nazwa.translate(BEZ_POLSKICH_ZNAKOW): wartosc for nazwa, wartosc in argumenty.items()}

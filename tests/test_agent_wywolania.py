@@ -40,3 +40,13 @@ def test_niepoprawny_json():
 
 def test_json_ktory_nie_jest_wywolaniem():
     assert odczytaj_wywolanie(wiadomosc('{"miasto": "Toruń"}')) is None
+
+
+def test_polskie_znaki_w_nazwie_parametru():
+    # Tak Bielik zapisał promień przy pytaniu o lasy i parki
+    tekst = '{"name": "wyszukaj_obiekty", "arguments": {"promień_km": 5, "miejsce": "Toruń"}}'
+
+    assert odczytaj_wywolanie(wiadomosc(tekst)) == (
+        "wyszukaj_obiekty",
+        {"promien_km": 5, "miejsce": "Toruń"},
+    )

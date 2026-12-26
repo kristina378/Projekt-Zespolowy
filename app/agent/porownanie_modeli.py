@@ -12,7 +12,7 @@ import time
 
 import ollama
 
-from app.agent.tools import OPISY_NARZEDZI, wywolaj_narzedzie
+from app.agent.tools import OPISY_NARZEDZI, wywolaj_narzedzie, zamien_miejsce_na_wspolrzedne
 from app.agent.wywolania import odczytaj_wywolanie
 
 MODELE = [
@@ -22,24 +22,21 @@ MODELE = [
 
 INSTRUKCJA = (
     "Jesteś asystentem do analiz danych przestrzennych. "
-    "Nie odpowiadaj z pamięci, zawsze wywołaj odpowiednie narzędzie. "
-    "Jeśli użytkownik podał nazwę miejsca zamiast współrzędnych, "
-    "najpierw wywołaj geokoduj. Nigdy nie zgaduj współrzędnych."
+    "Nie odpowiadaj z pamięci, zawsze wywołaj odpowiednie narzędzie."
 )
 
-# Polecenie i narzędzie, które model powinien wywołać jako pierwsze.
-# Ostatnie dwa nie podają współrzędnych, więc model musi zacząć od geokodowania.
+# Polecenie i narzędzie, które model powinien wywołać
 POLECENIA = [
     ("Jakie są współrzędne Torunia?", "geokoduj"),
     ("Gdzie leży Bydgoszcz?", "geokoduj"),
-    ("Znajdź parki w promieniu 5 km od punktu 53.01, 18.60", "wyszukaj_obiekty"),
-    ("Pokaż lasy w promieniu 10 km od punktu 53.01, 18.60", "wyszukaj_obiekty"),
-    ("Jakie rezerwaty przyrody są w promieniu 15 km od punktu 53.01, 18.60?", "wyszukaj_obiekty"),
-    ("Czy warto teraz biegać w punkcie 53.01, 18.60?", "ocen_warunki_biegu"),
-    ("O której dziś najlepiej pobiegać? Jestem w punkcie 53.01, 18.60", "ocen_warunki_biegu"),
-    ("Mam alergię na brzozę. Czy w ciągu 6 godzin mogę pobiegać w punkcie 53.01, 18.60?", "ocen_warunki_biegu"),
-    ("Znajdź parki w okolicy Torunia", "geokoduj"),
-    ("Czy dziś jest dobry dzień na bieganie w Warszawie?", "geokoduj"),
+    ("Znajdź parki w promieniu 5 km od Torunia", "wyszukaj_obiekty"),
+    ("Pokaż lasy w promieniu 10 km od Torunia", "wyszukaj_obiekty"),
+    ("Jakie rezerwaty przyrody są w promieniu 15 km od Torunia?", "wyszukaj_obiekty"),
+    ("Czy warto teraz biegać w Toruniu?", "ocen_warunki_biegu"),
+    ("O której dziś najlepiej pobiegać w Bydgoszczy?", "ocen_warunki_biegu"),
+    ("Mam alergię na brzozę. Czy w ciągu 6 godzin mogę pobiegać w Toruniu?", "ocen_warunki_biegu"),
+    ("Znajdź parki w okolicy Torunia", "wyszukaj_obiekty"),
+    ("Czy dziś jest dobry dzień na bieganie w Warszawie?", "ocen_warunki_biegu"),
 ]
 
 
@@ -70,6 +67,8 @@ def sprawdz_polecenie(model: str, polecenie: str, oczekiwane: str) -> tuple[bool
     # Model mógł wybrać dobrą funkcję, ale z błędnymi parametrami,
     # więc próbujemy ją naprawdę uruchomić
     try:
+        if "miejsce" in argumenty:
+            argumenty = zamien_miejsce_na_wspolrzedne(argumenty)
         wywolaj_narzedzie(nazwa, argumenty)
         dziala = True
     except Exception:
