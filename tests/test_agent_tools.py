@@ -84,8 +84,12 @@ def test_ocena_ostrzega_ze_nie_uwzglednia_alergii(prognoza):
 
 
 def test_godziny_po_polnocy_sa_oznaczone_jako_jutro(prognoza):
-    pogoda, _ = prognoza
-    pogoda[:] = [{"time": "2026-12-26T23:00"}, {"time": "2026-12-27T00:00"}]
+    pogoda, powietrze = prognoza
+    pogoda[:] = [
+        {"time": "2026-12-26T23:00", "apparent_temperature": 10},
+        {"time": "2026-12-27T00:00", "apparent_temperature": 10},
+    ]
+    powietrze[:] = [{"time": g["time"], "european_aqi": 20} for g in pogoda]
 
     assert ocen_warunki_biegu(53.01, 18.60)["najlepsze_godziny"] == ["od 23:00 do jutro 00:00"]
 

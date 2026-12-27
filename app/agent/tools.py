@@ -98,7 +98,10 @@ def ocen_warunki_biegu(lat: float, lon: float, godziny: int = 12, alergie: list[
     # Model potrafi podać 0 albo 48 godzin, więc pilnujemy rozsądnego zakresu
     godziny = min(max(godziny, 1), 24)
     przedzialy = _polacz_godziny(_ocen_godziny(lat, lon, godziny))
-    najlepsza_ocena = max(p["ocena"] for p in przedzialy)
+    oceny = [p["ocena"] for p in przedzialy if p["ocena"] is not None]
+    if not oceny:
+        raise ValueError("Brak danych o powietrzu lub temperaturze, nie da się ocenić warunków")
+    najlepsza_ocena = max(oceny)
 
     wynik = {
         "najlepsze_godziny": [p["godziny"] for p in przedzialy if p["ocena"] == najlepsza_ocena],
