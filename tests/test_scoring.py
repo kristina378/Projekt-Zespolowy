@@ -83,8 +83,44 @@ def test_score_never_below_zero():
     assert score_hour(worst)["score"] == 0
 
 
-def test_missing_values_are_ignored():
-    # e.g. the API returns no pollen in winter and other values can be missing too
-    result = score_hour({"time": "2026-12-23T12:00", "apparent_temperature": 10})
+def test_complete_data_has_no_missing_fields():
+    assert score_hour(GOOD)["missing_data"] == []
+
+
+def test_missing_air_quality_gives_no_score():
+    result = score_hour(with_(european_aqi=None))
+
+    assert result["score"] is None
+    assert result["missing_data"] == ["european_aqi"]
+
+
+def test_missing_temperature_gives_no_score():
+    conditions = dict(GOOD)
+    del conditions["apparent_temperature"]
+
+    result = score_hour(conditions)
+
+    assert result["score"] is None
+    assert result["missing_data"] == ["apparent_temperature"]
+
+
+def test_hour_without_any_data_gives_no_score():
+    result = score_hour({"time": "2026-12-23T12:00"})
+
+    assert result["score"] is None
+    assert len(result["missing_data"]) == 5
+
+
+def test_missing_optional_values_are_listed_but_still_scored():
+    # e.g. the air quality API returns no UV at night
+    result = score_hour(with_(uv_index=None, wind_speed=None))
 
     assert result["score"] == 100
+    assert result["missing_data"] == ["wind_speed", "uv_index"]
+
+
+def test_reasons_still_returned_when_score_is_missing():
+    result = score_hour(with_(european_aqi=None, apparent_temperature=-10))
+
+    assert result["score"] is None
+    assert "mróz" in result["reasons"]
