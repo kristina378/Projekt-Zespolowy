@@ -49,12 +49,31 @@ def _uv_penalty(uv: float | None) -> tuple[int, str | None]:
     return t.UV_HIGH_PENALTY, "wysokie UV – lepiej biegać rano albo wieczorem"
 
 
+# Fields the score is built from, in the order they are checked.
+SCORED_FIELDS = [
+    "european_aqi",
+    "apparent_temperature",
+    "precipitation_probability",
+    "wind_speed",
+    "uv_index",
+]
+
+# Without these the score would be misleading (e.g. 100 while the air is bad),
+# so in that case we return no score at all.
+REQUIRED_FIELDS = ["european_aqi", "apparent_temperature"]
+
+
 def score_hour(conditions: dict) -> dict:
-    """Score a single hour. Returns the time, a 0-100 score and the reasons it was lowered.
+    """Score a single hour. Returns the time, a 0-100 score, the reasons it was lowered
+    and the list of fields that had no data.
 
     `conditions` is a dict with weather and air quality data for one hour.
-    Missing values (None or no key) are ignored.
+    If air quality or temperature is missing, "score" is None, because without them
+    we can't tell whether it's a good time to run. Other missing values
+    (rain, wind, UV) don't lower the score, but they are listed in "missing_data".
     """
+    missing = [field for field in SCORED_FIELDS if conditions.get(field) is None]
+
     penalties = [
         _aqi_penalty(conditions.get("european_aqi")),
         _temperature_penalty(conditions.get("apparent_temperature")),
@@ -62,12 +81,17 @@ def score_hour(conditions: dict) -> dict:
         _wind_penalty(conditions.get("wind_speed")),
         _uv_penalty(conditions.get("uv_index")),
     ]
-
-    score = 100 - sum(points for points, _ in penalties)
     reasons = [reason for _, reason in penalties if reason]
+
+    score: int | None
+    if any(field in missing for field in REQUIRED_FIELDS):
+        score = None
+    else:
+        score = max(0, min(100, 100 - sum(points for points, _ in penalties)))
 
     return {
         "time": conditions.get("time"),
-        "score": max(0, min(100, score)),
+        "score": score,
         "reasons": reasons,
+        "missing_data": missing,
     }
