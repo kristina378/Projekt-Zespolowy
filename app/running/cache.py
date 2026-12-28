@@ -1,8 +1,8 @@
-"""Pamięć podręczna z czasem ważności (TTL) dla prognoz.
+"""In-memory cache with a time-to-live (TTL) for forecasts.
 
-Prognoza zmienia się mniej więcej co godzinę, więc nie ma sensu pytać API
-przy każdym odświeżeniu strony. Na razie dane trzymamy w pamięci procesu,
-co wystarcza na jeden serwer.
+The forecast changes roughly once an hour, so there is no point in calling the API
+on every page refresh. For now the data is kept in process memory, which is
+enough for a single server.
 """
 
 import time
@@ -12,13 +12,13 @@ from typing import Any
 
 class TTLCache:
     def __init__(self, ttl_seconds: float, clock: Callable[[], float] = time.monotonic):
-        # clock można podmienić w testach, żeby nie czekać naprawdę godzinę
+        # clock can be replaced in tests so we don't have to wait a real hour
         self.ttl_seconds = ttl_seconds
         self._clock = clock
         self._data: dict[Any, tuple[Any, float]] = {}
 
     def get(self, key: Any) -> Any | None:
-        """Zwraca zapisaną wartość albo None, gdy jej nie ma lub straciła ważność."""
+        """Return the stored value, or None if it is missing or has expired."""
         item = self._data.get(key)
         if item is None:
             return None
@@ -37,8 +37,17 @@ class TTLCache:
 
 
 def location_key(lat: float, lon: float) -> tuple[float, float]:
-    """Klucz dla lokalizacji zaokrąglony do ok. 1 km.
+    """Location rounded to ~1 km, so nearby requests share one cache entry.
 
-    Dzięki temu dwa zapytania z prawie tego samego miejsca korzystają z jednego wpisu.
+    On its own this is NOT a full cache key: requests for the same place but a
+    different number of hours would get each other's data. Use forecast_key().
     """
     return (round(lat, 2), round(lon, 2))
+
+
+def forecast_key(lat: float, lon: float, hours: int) -> tuple[float, float, int]:
+    """Cache key for a forecast request: rounded location plus the number of hours.
+
+    A request for 12 hours never gets a cached result for 3 hours.
+    """
+    return (*location_key(lat, lon), hours)
