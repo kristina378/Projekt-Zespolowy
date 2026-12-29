@@ -20,3 +20,12 @@ def buffer(gdf: gpd.GeoDataFrame, radius_m: float) -> gpd.GeoDataFrame:
     data["geometry"] = data.buffer(radius_m)
 
     return data
+
+
+def clip(gdf: gpd.GeoDataFrame, area: gpd.GeoDataFrame) -> gpd.GeoDataFrame:
+    """Return the parts of gdf that lie inside area, in EPSG:2180."""
+
+    gdf_m = to_metric(gdf)
+    area_m = to_metric(area)
+
+    return gpd.clip(gdf_m, area_m)

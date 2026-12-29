@@ -5,7 +5,7 @@ import pytest
 from shapely.geometry import Point, box
 
 from app.gis.crs import to_metric, to_wgs84
-from app.gis.operations import buffer, calculate_area
+from app.gis.operations import buffer, calculate_area, clip
 
 # Both shapes are near Toruń, in EPSG:2180 (metres)
 SQUARE = box(473000, 572000, 473100, 572100)  # 100 x 100 m
@@ -81,3 +81,32 @@ def test_buffer_keeps_columns(torun) -> None:
 def test_buffer_wrong_radius(torun,radius) -> None:
     with pytest.raises(ValueError, match = "greater than 0"):
         buffer(torun, radius)
+
+
+HALF = box(473050, 572000, 473200, 572100)
+
+def test_clip() -> None:
+
+    gdf = gpd.GeoDataFrame({"name": ["square"]}, geometry=[SQUARE], crs="EPSG:2180")
+    area = gpd.GeoDataFrame({"name": ["half"]}, geometry=[HALF], crs="EPSG:2180")
+
+    clipped = clip(gdf, area)
+
+    assert clipped.area[0] == pytest.approx(5_000, abs = 1)
+
+def test_clip_mixed_crs() -> None:
+    gdf = gpd.GeoDataFrame({"name": ["square"]}, geometry=[SQUARE], crs="EPSG:2180")
+    area = gpd.GeoDataFrame({"name": ["half"]}, geometry=[HALF], crs="EPSG:2180")
+
+    area_d = to_wgs84(area)
+
+    clipped = clip(gdf, area_d)
+    assert clipped.area[0] == pytest.approx(5_000, abs = 1)
+
+def test_clip_outside() -> None:
+    gdf = gpd.GeoDataFrame({"name": ["square"]}, geometry=[SQUARE], crs="EPSG:2180")
+
+    far_away_area = gpd.GeoDataFrame({"name": ["far"]}, geometry=[box(480000, 572000, 480100, 572100)], crs="EPSG:2180")
+
+    clipped = clip(gdf, far_away_area)
+    assert len(clipped) == 0
