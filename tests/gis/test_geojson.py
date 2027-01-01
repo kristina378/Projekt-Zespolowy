@@ -1,10 +1,10 @@
-import pytest
-
 import geopandas as gpd
+import pytest
 from shapely.geometry import Point
 
-from app.gis.geojson import to_geojson
 from app.gis.crs import to_metric
+from app.gis.geojson import to_geojson
+
 
 def test_to_geojson()-> None:
 
