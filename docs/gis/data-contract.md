@@ -5,6 +5,8 @@
 - **EPSG:4326** for storing and sending data (unit: degrees)
 - **EPSG:2180** for measuring (unit: metres)
 
+**Distances:** GIS functions take **metres** (`radius_m`), agent tools take **kilometres** (`promien_km`). Multiply by 1000 when you pass a distance from an agent tool to a GIS function.
+
 ### 2. In what order do we write coordinates?
 
 In **EPSG:4326** (GeoJSON and `Point(...)`):
@@ -57,7 +59,7 @@ Don't guess: a wrong CRS gives wrong places without an error.
 
 ### 5. Which function do I use?
 
- I want to... | Function | File |
+| I want to... | Function | File |
 |---|---|---|
 | get coordinates in metres (**EPSG:2180**) | `to_metric` | `app/gis/crs.py` |
 | get coordinates in degrees (**EPSG:4326**) | `to_wgs84` | `app/gis/crs.py` |
