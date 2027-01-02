@@ -9,15 +9,16 @@ on:
 jobs:
   tests:
     runs-on: ubuntu-latest
-    steps:
+        steps:
       - uses: actions/checkout@v6
 
-      - name: Start containers
-        run: docker compose up -d --build --no-deps backend
+      - uses: actions/setup-python@v7
+        with:
+          python-version: "3.13"
+          cache: pip
+
+      - name: Install packages
+        run: pip install -r requirements.txt
 
       - name: Run tests
-        run: docker compose exec -T backend pytest -v
-
-      - name: Stop containers
-        if: always()
-        run: docker compose down -v
+        run: pytest -v
